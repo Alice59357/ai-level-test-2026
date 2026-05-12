@@ -1,0 +1,1026 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>AI 使用水平诊断 · 瑶瑶出品</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..900;1,9..144,300..900&family=Manrope:wght@300..800&family=JetBrains+Mono:wght@400;600&family=Noto+Serif+SC:wght@400;700;900&family=Noto+Sans+SC:wght@300..700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#EFE8DC;
+    --paper-2:#E6DDCC;
+    --ink:#181410;
+    --ink-2:#2A231C;
+    --muted:#8B7A64;
+    --rule:rgba(24,20,16,.18);
+    --accent:#C8331A;
+    --accent-soft:rgba(200,51,26,.10);
+    --gold:#9B7B3B;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family:'Manrope','Noto Sans SC',-apple-system,sans-serif;
+    font-size:16px;
+    line-height:1.6;
+    overflow-x:hidden;
+    background-image:
+      radial-gradient(rgba(24,20,16,.04) 1px, transparent 1px),
+      radial-gradient(rgba(24,20,16,.03) 1px, transparent 1px);
+    background-size: 3px 3px, 7px 7px;
+    background-position: 0 0, 1px 2px;
+  }
+  /* grain overlay */
+  body::before{
+    content:"";
+    position:fixed; inset:0;
+    pointer-events:none;
+    z-index:200;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.5 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+    opacity:.18;
+    mix-blend-mode:multiply;
+  }
+  .frame{
+    position:fixed; inset:18px;
+    border:1px solid var(--rule);
+    pointer-events:none;
+    z-index:50;
+  }
+  .frame::before, .frame::after{
+    content:""; position:absolute; background:var(--ink);
+  }
+  .frame::before{ top:-3px; left:-3px; width:14px; height:14px; clip-path:polygon(0 0,100% 0,0 100%); }
+  .frame::after { bottom:-3px; right:-3px; width:14px; height:14px; clip-path:polygon(100% 0,100% 100%,0 100%); }
+  .corner-meta{
+    position:fixed; z-index:60;
+    font-family:'JetBrains Mono',monospace;
+    font-size:11px; letter-spacing:.12em; text-transform:uppercase;
+    color:var(--ink); mix-blend-mode:multiply;
+  }
+  .corner-meta.tl{ top:30px; left:34px;}
+  .corner-meta.tr{ top:30px; right:34px; text-align:right;}
+  .corner-meta.bl{ bottom:30px; left:34px;}
+  .corner-meta.br{ bottom:30px; right:34px; text-align:right;}
+  .corner-meta b{font-weight:600; color:var(--accent);}
+  .stage{
+    min-height:100vh;
+    display:flex; align-items:center; justify-content:center;
+    padding:90px 48px;
+  }
+  .screen{ width:100%; max-width:980px; }
+  .screen.hidden{display:none}
+  .reveal > *{ opacity:0; transform:translateY(14px); animation:rise .9s cubic-bezier(.2,.7,.2,1) forwards; }
+  .reveal > *:nth-child(1){ animation-delay:.05s }
+  .reveal > *:nth-child(2){ animation-delay:.18s }
+  .reveal > *:nth-child(3){ animation-delay:.30s }
+  .reveal > *:nth-child(4){ animation-delay:.42s }
+  .reveal > *:nth-child(5){ animation-delay:.54s }
+  .reveal > *:nth-child(6){ animation-delay:.66s }
+  .reveal > *:nth-child(7){ animation-delay:.78s }
+  @keyframes rise{ to{opacity:1; transform:none} }
+
+  /* ============ COVER ============ */
+  .eyebrow{
+    font-family:'JetBrains Mono',monospace;
+    font-size:12px; letter-spacing:.32em; text-transform:uppercase;
+    color:var(--accent);
+    display:flex; align-items:center; gap:14px;
+  }
+  .eyebrow .bar{ height:1px; background:var(--accent); flex:1; max-width:80px;}
+  h1.title{
+    font-family:'Fraunces','Noto Serif SC',serif;
+    font-weight:700;
+    font-size: clamp(58px, 9vw, 132px);
+    line-height:.92;
+    letter-spacing:-.025em;
+    margin:18px 0 0;
+    font-variation-settings: "SOFT" 0, "WONK" 1;
+  }
+  h1.title em{
+    font-style:italic;
+    font-weight:300;
+    color:var(--accent);
+    font-variation-settings:"SOFT" 100,"WONK" 1;
+  }
+  .subtitle{
+    font-family:'Fraunces',serif;
+    font-style:italic;
+    font-weight:300;
+    font-size:clamp(20px, 2.3vw, 28px);
+    color:var(--ink-2);
+    margin-top:22px;
+    max-width:680px;
+  }
+  .meta-row{
+    margin-top:48px;
+    display:grid; grid-template-columns: repeat(4, 1fr);
+    gap:24px;
+    border-top:1px solid var(--rule);
+    border-bottom:1px solid var(--rule);
+    padding:22px 0;
+    font-family:'JetBrains Mono',monospace;
+    font-size:11px; letter-spacing:.14em; text-transform:uppercase;
+  }
+  .meta-row > div span{ display:block; color:var(--muted); margin-bottom:6px;}
+  .meta-row > div b{ font-weight:600; color:var(--ink); letter-spacing:.06em;}
+
+  /* form */
+  .info-grid{
+    margin-top:44px;
+    display:grid; grid-template-columns: 1fr 1fr;
+    gap:28px 32px;
+  }
+  .field label{
+    display:block;
+    font-family:'JetBrains Mono',monospace;
+    font-size:10.5px; letter-spacing:.24em; text-transform:uppercase;
+    color:var(--muted);
+    margin-bottom:8px;
+  }
+  .field input, .field textarea, .field select{
+    width:100%;
+    background:transparent;
+    border:none;
+    border-bottom:1px solid var(--ink);
+    padding:6px 0 10px;
+    font-family:'Fraunces','Noto Serif SC',serif;
+    font-size:22px;
+    color:var(--ink);
+    outline:none;
+    transition:border-color .25s;
+  }
+  .field input:focus, .field textarea:focus{ border-color:var(--accent);}
+  .field input::placeholder{ color:rgba(24,20,16,.25); font-style:italic;}
+  .cta-row{ margin-top:56px; display:flex; align-items:center; gap:32px; flex-wrap:wrap;}
+  .btn{
+    appearance:none; border:none; cursor:pointer;
+    background:var(--ink); color:var(--paper);
+    font-family:'JetBrains Mono',monospace;
+    font-size:12px; letter-spacing:.28em; text-transform:uppercase;
+    padding:22px 38px;
+    position:relative;
+    transition:transform .2s, background .2s;
+  }
+  .btn:hover{ background:var(--accent); transform:translate(-2px,-2px); box-shadow:6px 6px 0 var(--ink);}
+  .btn:disabled{opacity:.4; cursor:not-allowed;}
+  .btn.ghost{ background:transparent; color:var(--ink); border:1px solid var(--ink);}
+  .btn.ghost:hover{ background:var(--ink); color:var(--paper); box-shadow:6px 6px 0 var(--accent);}
+  .small-note{ font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--muted); letter-spacing:.06em;}
+
+  /* ============ QUESTION ============ */
+  .progress-row{
+    display:flex; align-items:center; gap:18px;
+    font-family:'JetBrains Mono',monospace;
+    font-size:11px; letter-spacing:.2em; text-transform:uppercase;
+    color:var(--muted);
+    margin-bottom:36px;
+  }
+  .progress-row .num{ color:var(--accent); font-weight:600;}
+  .progress-bar{ flex:1; height:1px; background:var(--rule); position:relative;}
+  .progress-bar i{ position:absolute; left:0; top:-1px; height:3px; background:var(--accent); transition:width .6s cubic-bezier(.2,.7,.2,1);}
+  .qno{
+    font-family:'Fraunces',serif; font-style:italic; font-weight:300;
+    font-size:18px; color:var(--accent);
+  }
+  .qtext{
+    font-family:'Fraunces','Noto Serif SC',serif; font-weight:700;
+    font-size:clamp(34px, 4.6vw, 56px);
+    line-height:1.08; letter-spacing:-.015em;
+    margin:8px 0 8px;
+  }
+  .qhint{
+    font-family:'Fraunces',serif; font-style:italic;
+    color:var(--muted); font-size:18px;
+    margin-bottom:38px;
+  }
+  .options{ display:flex; flex-direction:column; gap:10px; margin-bottom:36px;}
+  .opt{
+    display:flex; align-items:flex-start; gap:18px;
+    padding:18px 22px;
+    border:1px solid var(--rule);
+    background:rgba(255,255,255,.25);
+    cursor:pointer;
+    transition: all .2s;
+    position:relative;
+  }
+  .opt:hover{ border-color:var(--ink); background:rgba(255,255,255,.55); transform:translateX(4px);}
+  .opt .marker{
+    width:28px; height:28px; flex-shrink:0;
+    border:1px solid var(--ink);
+    display:flex; align-items:center; justify-content:center;
+    font-family:'JetBrains Mono',monospace;
+    font-size:12px; font-weight:600;
+    background:var(--paper);
+    transition:all .2s;
+  }
+  .opt .body{ flex:1; }
+  .opt .body .lead{
+    font-family:'Fraunces','Noto Serif SC',serif; font-weight:500;
+    font-size:21px; line-height:1.3; color:var(--ink);
+  }
+  .opt .body .sub{
+    font-family:'Manrope','Noto Sans SC',sans-serif;
+    font-size:13.5px; color:var(--muted); margin-top:4px;
+  }
+  .opt.selected{ border-color:var(--accent); background:var(--accent-soft);}
+  .opt.selected .marker{ background:var(--accent); color:var(--paper); border-color:var(--accent);}
+  .textarea-wrap{
+    border:1px solid var(--rule);
+    padding:20px 22px;
+    background:rgba(255,255,255,.4);
+    margin-bottom:30px;
+    transition:border-color .2s;
+  }
+  .textarea-wrap:focus-within{ border-color:var(--accent);}
+  .textarea-wrap textarea{
+    width:100%; border:none; outline:none; resize:none;
+    background:transparent;
+    font-family:'Fraunces','Noto Serif SC',serif;
+    font-size:20px; line-height:1.55; color:var(--ink);
+    min-height:160px;
+  }
+  .textarea-wrap textarea::placeholder{ color:rgba(24,20,16,.28); font-style:italic;}
+  .nav-row{ display:flex; gap:18px; align-items:center; justify-content:space-between; flex-wrap:wrap;}
+  .nav-row .left{ display:flex; gap:14px;}
+  .skip{
+    background:transparent; border:none; cursor:pointer;
+    font-family:'JetBrains Mono',monospace;
+    font-size:11px; letter-spacing:.2em; text-transform:uppercase;
+    color:var(--muted); padding:10px 0;
+  }
+  .skip:hover{ color:var(--accent);}
+
+  /* ============ LOADING ============ */
+  .loading{ text-align:center; max-width:680px; margin:0 auto;}
+  .loading .mark{
+    width:80px; height:80px; margin:0 auto 36px;
+    border:1px solid var(--ink);
+    display:flex; align-items:center; justify-content:center;
+    font-family:'Fraunces',serif; font-style:italic; font-size:42px;
+    color:var(--accent);
+    animation: spinmark 4s linear infinite;
+  }
+  @keyframes spinmark{ 0%{transform:rotate(0)} 100%{transform:rotate(360deg)} }
+  .loading h2{
+    font-family:'Fraunces','Noto Serif SC',serif; font-weight:700;
+    font-size:48px; margin:0 0 12px; letter-spacing:-.01em;
+  }
+  .loading .step{
+    font-family:'JetBrains Mono',monospace;
+    font-size:12px; letter-spacing:.22em; text-transform:uppercase;
+    color:var(--muted);
+    margin-top:32px;
+    min-height:18px;
+  }
+  .loading .step::after{ content:"_"; color:var(--accent); animation:blink 1s steps(2) infinite;}
+  @keyframes blink{ 50%{opacity:0} }
+
+  /* ============ REPORT ============ */
+  .report{ max-width:1100px; margin:0 auto;}
+  .report-header{
+    display:grid; grid-template-columns: 1.4fr 1fr; gap:48px;
+    align-items:flex-end;
+    padding-bottom:36px; border-bottom:2px solid var(--ink);
+    margin-bottom:48px;
+  }
+  .level-stamp{
+    border:2px solid var(--accent);
+    padding:22px 26px;
+    display:inline-block;
+    transform:rotate(-2deg);
+    background:var(--paper);
+    box-shadow: 6px 6px 0 var(--ink);
+  }
+  .level-stamp .tier{
+    font-family:'JetBrains Mono',monospace;
+    font-size:11px; letter-spacing:.28em; text-transform:uppercase;
+    color:var(--accent); font-weight:600;
+  }
+  .level-stamp .name{
+    font-family:'Fraunces','Noto Serif SC',serif; font-weight:700;
+    font-size:46px; line-height:1; margin-top:8px;
+    color:var(--ink);
+  }
+  .level-stamp .score{
+    font-family:'JetBrains Mono',monospace; font-size:12px;
+    color:var(--muted); margin-top:10px;
+  }
+  .level-stamp .score b{ color:var(--accent); font-size:14px;}
+  .report-title h2{
+    font-family:'Fraunces','Noto Serif SC',serif; font-weight:700;
+    font-size: clamp(40px, 5.6vw, 72px);
+    line-height:.95; letter-spacing:-.02em;
+    margin:0;
+  }
+  .report-title h2 em{
+    font-style:italic; font-weight:300; color:var(--accent);
+  }
+  .report-title .who{
+    font-family:'JetBrains Mono',monospace; font-size:12px;
+    color:var(--muted); letter-spacing:.18em; text-transform:uppercase;
+    margin-top:18px;
+  }
+
+  .section{ margin-bottom:64px;}
+  .section-head{
+    display:flex; align-items:baseline; gap:18px; margin-bottom:24px;
+  }
+  .section-head .num{
+    font-family:'Fraunces',serif; font-style:italic; font-weight:300;
+    font-size:42px; color:var(--accent); line-height:1;
+  }
+  .section-head h3{
+    font-family:'Fraunces','Noto Serif SC',serif; font-weight:700;
+    font-size:32px; margin:0; letter-spacing:-.01em;
+  }
+  .section-head .rule{ flex:1; height:1px; background:var(--rule);}
+  .prose{
+    font-family:'Fraunces','Noto Serif SC',serif; font-weight:400;
+    font-size:19px; line-height:1.75; color:var(--ink-2);
+    max-width:780px;
+  }
+  .prose p{ margin:0 0 16px;}
+  .twocol{ display:grid; grid-template-columns:1fr 1fr; gap:36px;}
+  .card-list{ list-style:none; padding:0; margin:0;}
+  .card-list li{
+    padding:14px 0;
+    border-bottom:1px dashed var(--rule);
+    font-family:'Manrope','Noto Sans SC',sans-serif;
+    font-size:16px; line-height:1.55;
+    display:flex; gap:14px;
+  }
+  .card-list li::before{
+    content:"→"; color:var(--accent); font-family:'JetBrains Mono',monospace; flex-shrink:0;
+  }
+  .strengths li::before{ content:"+"; }
+  .gaps li::before{ content:"!"; color:var(--gold);}
+  .col-title{
+    font-family:'JetBrains Mono',monospace;
+    font-size:11px; letter-spacing:.26em; text-transform:uppercase;
+    color:var(--muted); margin-bottom:14px;
+  }
+  .col-title b{ color:var(--ink); font-weight:600;}
+
+  .phase{
+    border-top:1px solid var(--rule);
+    padding:28px 0;
+    display:grid; grid-template-columns: 180px 1fr;
+    gap:32px;
+  }
+  .phase:last-child{ border-bottom:1px solid var(--rule);}
+  .phase .ph-tag{
+    font-family:'JetBrains Mono',monospace;
+    font-size:11px; letter-spacing:.22em; text-transform:uppercase;
+    color:var(--accent);
+  }
+  .phase .ph-tag b{ display:block; font-family:'Fraunces',serif; font-style:italic; font-weight:300; font-size:36px; color:var(--ink); letter-spacing:0; text-transform:none; margin-top:6px;}
+  .phase h4{
+    font-family:'Fraunces','Noto Serif SC',serif; font-weight:700;
+    font-size:24px; margin:0 0 14px;
+  }
+  .phase ul{ padding:0; margin:0; list-style:none;}
+  .phase ul li{
+    padding:8px 0 8px 22px; position:relative;
+    font-family:'Manrope','Noto Sans SC',sans-serif; font-size:15.5px; line-height:1.6;
+  }
+  .phase ul li::before{
+    content:""; position:absolute; left:0; top:16px;
+    width:10px; height:1px; background:var(--accent);
+  }
+
+  /* course CTA */
+  .course{
+    margin-top:80px;
+    position:relative;
+    background:var(--ink);
+    color:var(--paper);
+    padding:54px 56px;
+    overflow:hidden;
+  }
+  .course::before{
+    content:""; position:absolute; inset:0;
+    background-image:
+      radial-gradient(rgba(200,51,26,.15) 1px, transparent 1px);
+    background-size:4px 4px;
+    opacity:.6;
+    pointer-events:none;
+  }
+  .course-eyebrow{
+    font-family:'JetBrains Mono',monospace;
+    font-size:11px; letter-spacing:.32em; text-transform:uppercase;
+    color:var(--accent);
+    display:flex; align-items:center; gap:12px;
+  }
+  .course-eyebrow .dot{ width:8px; height:8px; background:var(--accent); border-radius:50%; animation:pulse 1.8s ease-in-out infinite;}
+  @keyframes pulse{ 50%{opacity:.3} }
+  .course h3{
+    font-family:'Fraunces','Noto Serif SC',serif; font-weight:700;
+    font-size:clamp(38px, 5vw, 58px); line-height:1; letter-spacing:-.015em;
+    margin:18px 0 14px;
+  }
+  .course h3 em{ font-style:italic; font-weight:300; color:var(--accent);}
+  .course .pitch{
+    font-family:'Fraunces',serif; font-style:italic; font-weight:300;
+    font-size:22px; color:rgba(239,232,220,.78);
+    max-width:760px; margin-bottom:36px;
+  }
+  .course .feats{
+    display:grid; grid-template-columns:repeat(3,1fr); gap:32px;
+    border-top:1px solid rgba(239,232,220,.18);
+    border-bottom:1px solid rgba(239,232,220,.18);
+    padding:24px 0; margin-bottom:36px;
+  }
+  .course .feats div span{
+    display:block;
+    font-family:'JetBrains Mono',monospace; font-size:10.5px;
+    letter-spacing:.24em; text-transform:uppercase; color:var(--accent);
+    margin-bottom:8px;
+  }
+  .course .feats div p{
+    margin:0;
+    font-family:'Fraunces','Noto Serif SC',serif; font-weight:500;
+    font-size:19px; line-height:1.35;
+  }
+  .course .cta-line{ display:flex; align-items:center; gap:28px; flex-wrap:wrap;}
+  .btn-light{
+    background:var(--paper); color:var(--ink);
+  }
+  .btn-light:hover{ background:var(--accent); color:var(--paper); box-shadow:6px 6px 0 var(--paper);}
+  .qr{
+    width:96px; height:96px;
+    background:var(--paper);
+    display:flex; align-items:center; justify-content:center;
+    font-family:'JetBrains Mono',monospace; font-size:9px; color:var(--ink);
+    letter-spacing:.1em;
+  }
+
+  .footer-note{
+    margin-top:60px;
+    padding-top:24px; border-top:1px solid var(--rule);
+    display:flex; justify-content:space-between; flex-wrap:wrap; gap:16px;
+    font-family:'JetBrains Mono',monospace; font-size:11px;
+    color:var(--muted); letter-spacing:.16em; text-transform:uppercase;
+  }
+  .footer-note b{ color:var(--accent);}
+
+  @media (max-width:760px){
+    .stage{ padding:80px 20px;}
+    .corner-meta{ font-size:10px;}
+    .corner-meta.tl, .corner-meta.tr, .corner-meta.bl, .corner-meta.br{ left:16px; right:16px;}
+    .frame{ inset:10px;}
+    .meta-row{ grid-template-columns:1fr 1fr; gap:18px 14px;}
+    .info-grid{ grid-template-columns:1fr;}
+    .report-header{ grid-template-columns:1fr; gap:30px;}
+    .twocol{ grid-template-columns:1fr; gap:24px;}
+    .phase{ grid-template-columns:1fr; gap:14px;}
+    .course{ padding:36px 24px;}
+    .course .feats{ grid-template-columns:1fr;}
+    .opt{ padding:14px 16px;}
+    .opt .body .lead{ font-size:18px;}
+  }
+</style>
+</head>
+<body>
+
+<div class="frame"></div>
+<div class="corner-meta tl">A Diagnostic Booklet<br/><b>№ 001 / 2026</b></div>
+<div class="corner-meta tr">瑶瑶 <b>· AI 实战派</b><br/>Issued in Spring</div>
+<div class="corner-meta bl" id="metaPage">PAGE — / —</div>
+<div class="corner-meta br">For Internal Self-Assessment<br/><b>EST. by 瑶瑶</b></div>
+
+<!-- =================== COVER =================== -->
+<section class="stage" id="cover">
+  <div class="screen reveal">
+    <div class="eyebrow"><span class="bar"></span>A SELF-DIAGNOSTIC · 2026 EDITION</div>
+    <h1 class="title">你的 AI 使用，<br/><em>到底在哪一层？</em></h1>
+    <p class="subtitle">一份 9 题的自我诊断 — 看清楚你现在站在哪儿，下一步应该往哪走。 大模型会基于你的真实回答，出一份专属的能力档案与升级路径。</p>
+
+    <div class="meta-row">
+      <div><span>耗时</span><b>约 6–10 分钟</b></div>
+      <div><span>形式</span><b>选择 + 开放题</b></div>
+      <div><span>产出</span><b>个人诊断报告</b></div>
+      <div><span>引擎</span><b>MiMo · 推理模型</b></div>
+    </div>
+
+    <div class="info-grid">
+      <div class="field">
+        <label>01 · 称呼</label>
+        <input type="text" id="iName" placeholder="你希望我们怎么称呼你" />
+      </div>
+      <div class="field">
+        <label>02 · 职业 / 岗位</label>
+        <input type="text" id="iRole" placeholder="如：电商运营、产品经理、自由创作者" />
+      </div>
+      <div class="field">
+        <label>03 · 所在行业</label>
+        <input type="text" id="iIndustry" placeholder="如：教育、消费品、SaaS" />
+      </div>
+      <div class="field">
+        <label>04 · 联系方式（用于发送报告 · 选填）</label>
+        <input type="text" id="iContact" placeholder="微信号 / 邮箱 / 手机号" />
+      </div>
+    </div>
+
+    <div class="cta-row">
+      <button class="btn" id="startBtn">开始诊断 →</button>
+      <span class="small-note">回答将仅用于生成你的报告与后续课程匹配。</span>
+    </div>
+  </div>
+</section>
+
+<!-- =================== QUESTION SCREENS (rendered dynamically) =================== -->
+<section class="stage hidden" id="qStage">
+  <div class="screen" id="qScreen"></div>
+</section>
+
+<!-- =================== LOADING =================== -->
+<section class="stage hidden" id="loading">
+  <div class="screen loading">
+    <div class="mark">∞</div>
+    <h2>正在为你出诊断书…</h2>
+    <p class="subtitle" style="margin:0 auto;">大模型正在逐题阅读你的回答、对照常见的 AI 使用层级、为你定位段位与升级路径。</p>
+    <div class="step" id="loadStep">连接推理模型</div>
+  </div>
+</section>
+
+<!-- =================== REPORT =================== -->
+<section class="stage hidden" id="reportStage">
+  <div class="screen report" id="report"></div>
+</section>
+
+<script>
+// ============ DATA ============
+const MIMO = {
+  endpoint: "https://api.xiaomimimo.com/v1/chat/completions",
+  apiKey:   "sk-cyqq2h3frdo61zh55izvedrugukokju62ys7bq1mfuwrc243",
+  model:    "mimo-v2.5",
+};
+
+// >>> 飞书多维表格后端（走 Cloudflare Worker 代理） <<<
+const FS = {
+  proxy: "https://feishu-bitable-proxy.chenyao1840.workers.dev",
+  baseToken: "Lqvbb2UXAaN8UxswZm8cTw0bnte",
+  tableId:   "tbll3Ap0ZreNy1DX",
+  source:    "AI 使用水平诊断（瑶瑶）",
+};
+
+// 选项 value → 中文展示
+const OPT_LABEL = {
+  freq:       {low:"偶尔用", daily:"每天都会用", hours:"每天数小时", core:"重度依赖"},
+  breadth:    {"1":"1–2 款", "3":"3–5 款", "6":"6 款以上", diy:"自己搭工具"},
+  depth:      {text:"写作/润色", search:"信息检索/咨询", work:"具体工作任务", flow:"全流程交付"},
+  prompt:     {oneshot:"一句话提问", chat:"多轮对话调", struct:"结构化 prompt", chain:"模板+链式调用"},
+  concept:    {none:"基本没听过", heard:"听过这些词", built:"自己搭过", prod:"线上跑过"},
+  automation: {chat:"还在对话窗口里", lowcode:"用低代码平台", link:"组合 AI + 系统", agent:"深度自动化"},
+};
+
+const QUESTIONS = [
+  { id:"freq", type:"choice",
+    q:"你现在使用 AI 工具的频率？",
+    hint:"凭直觉选，一周里 AI 大概占你工作时间的多少。",
+    options:[
+      { v:"low",  lead:"偶尔用一下", sub:"一周几次，主要应付临时的搜索或写一小段文字" },
+      { v:"daily",lead:"每天都会用",  sub:"已经成为日常工具，但还有大量工作不依赖它" },
+      { v:"hours",lead:"每天数小时", sub:"高频，多个任务并行交给 AI 处理" },
+      { v:"core", lead:"重度依赖",   sub:"绝大多数产出都是和 AI 协作完成" },
+    ]
+  },
+  { id:"breadth", type:"choice",
+    q:"你日常会用到几款 AI 产品？",
+    hint:"是只锁定一个，还是会根据场景切换不同工具。",
+    options:[
+      { v:"1",   lead:"1–2 款",     sub:"主要就是 ChatGPT 或某一个国内模型" },
+      { v:"3",   lead:"3–5 款",     sub:"会根据写作 / 编程 / 设计场景切换" },
+      { v:"6",   lead:"6 款以上",   sub:"包括各类垂直工具、插件、API" },
+      { v:"diy", lead:"自己搭工具", sub:"会用 API / 工作流引擎搭自己的 AI 工具" },
+    ]
+  },
+  { id:"depth", type:"choice",
+    q:"最能代表你 AI 使用深度的是？",
+    hint:"选最贴近你「最常用」也是「最熟练」的那一项。",
+    options:[
+      { v:"text",  lead:"写作 / 润色文案",  sub:"写公众号、邮件、文档、做语言润色" },
+      { v:"search",lead:"信息检索 / 咨询", sub:"问知识、做对比、当老师" },
+      { v:"work",  lead:"具体工作任务",     sub:"写代码、分析数据、做表、做 PPT" },
+      { v:"flow",  lead:"全流程交付",       sub:"从需求拆解 → 产出 → 复盘，整个链路靠 AI 协作" },
+    ]
+  },
+  { id:"prompt", type:"choice",
+    q:"你写 prompt 的方式更接近哪种？",
+    hint:"诚实选，不需要选最高级——这题决定你的真实段位。",
+    options:[
+      { v:"oneshot", lead:"一句话提问", sub:"想到什么问什么，不行就放弃或换工具" },
+      { v:"chat",    lead:"多轮对话调",  sub:"对答案不满意时会继续追问、补充上下文" },
+      { v:"struct",  lead:"结构化 prompt", sub:"会写「角色 + 任务 + 约束 + 示例」式的指令" },
+      { v:"chain",   lead:"模板 + 链式",  sub:"维护自己的 prompt 库，会把任务拆成多步调用" },
+    ]
+  },
+  { id:"concept", type:"choice",
+    q:"以下概念你最熟悉到哪一档？",
+    hint:"RAG · Agent · Workflow · MCP · Claude Code · Skills…",
+    options:[
+      { v:"none",  lead:"基本没听过", sub:"听过 ChatGPT，剩下的词都模糊" },
+      { v:"heard", lead:"听过这些词", sub:"知道大致是什么，没具体上手" },
+      { v:"built", lead:"自己搭过",   sub:"在 Coze / Dify / n8n / Claude Code 里做过工作流或 Agent" },
+      { v:"prod",  lead:"线上跑过",   sub:"有 Agent 或 AI 工作流在真实业务里运转" },
+    ]
+  },
+  { id:"automation", type:"choice",
+    q:"关于 AI + 工作流自动化，你处在哪一阶段？",
+    hint:"自动化 = 让 AI 不只是回答你，还能自己去执行。",
+    options:[
+      { v:"chat",  lead:"还在对话窗口里", sub:"只在 ChatGPT 类窗口里来回问答" },
+      { v:"lowcode",lead:"用低代码平台",   sub:"用过 Coze / Dify / 扣子搭过自动化" },
+      { v:"link",  lead:"组合 AI + 系统", sub:"用 n8n / Make / Zapier 把 AI 接到飞书 / 邮件 / CRM 里" },
+      { v:"agent", lead:"深度自动化",     sub:"用 Claude Code / Cursor / 自建 Agent 做端到端任务" },
+    ]
+  },
+  { id:"hardest", type:"text",
+    q:"描述一个你最近用 AI 完成的、最有挑战的任务。",
+    hint:"是什么场景、你具体怎么做的、最后产出如何 — 越具体越准。",
+    placeholder:"例如：上周我用 Claude Code 一晚上把公司的客户访谈录音批量转写、抽要点、整理成竞品分析报告…"
+  },
+  { id:"bottleneck", type:"text",
+    q:"目前你最大的瓶颈或困惑是什么？",
+    hint:"卡住你的不一定是技术，也可能是判断、流程、信心。",
+    placeholder:"例如：知道 Agent 很强，但不知道从哪个业务环节切入；写 prompt 总感觉是在凑…"
+  },
+  { id:"goal", type:"text",
+    q:"未来 3 个月，你最想突破的 AI 能力是什么？",
+    hint:"一个就够。越聚焦，路径越清晰。",
+    placeholder:"例如：能独立把整个销售跟进流程改造成 Agent 协作；能用 Claude Code 写出自己的工具…"
+  },
+];
+
+// ============ STATE ============
+const state = {
+  info:{}, answers:{}, idx:0,
+};
+
+// ============ DOM helpers ============
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+function show(id){
+  ["cover","qStage","loading","reportStage"].forEach(k=>{
+    const el = $("#"+k); el && el.classList.toggle("hidden", k!==id);
+  });
+  window.scrollTo({top:0, behavior:"instant"});
+}
+function setPageMeta(){
+  const total = QUESTIONS.length;
+  const i = Math.min(state.idx+1, total);
+  $("#metaPage").innerHTML = `PAGE ${String(i).padStart(2,"0")} — ${String(total).padStart(2,"0")}`;
+}
+
+// ============ COVER ============
+$("#startBtn").addEventListener("click", ()=>{
+  state.info = {
+    name:    $("#iName").value.trim()    || "匿名朋友",
+    role:    $("#iRole").value.trim()    || "—",
+    industry:$("#iIndustry").value.trim()|| "—",
+    contact: $("#iContact").value.trim() || "",
+  };
+  state.idx = 0;
+  renderQuestion();
+  show("qStage");
+});
+
+// ============ QUESTIONS ============
+function renderQuestion(){
+  const q = QUESTIONS[state.idx];
+  const total = QUESTIONS.length;
+  const pct = ((state.idx)/total)*100;
+  setPageMeta();
+  const isText = q.type === "text";
+  const selected = state.answers[q.id];
+
+  const optsHTML = isText ? `
+    <div class="textarea-wrap">
+      <textarea id="taInput" placeholder="${q.placeholder}">${selected||""}</textarea>
+    </div>
+  ` : `
+    <div class="options">
+      ${q.options.map((o,i)=>`
+        <div class="opt ${selected===o.v?"selected":""}" data-v="${o.v}">
+          <div class="marker">${String.fromCharCode(65+i)}</div>
+          <div class="body">
+            <div class="lead">${o.lead}</div>
+            <div class="sub">${o.sub}</div>
+          </div>
+        </div>
+      `).join("")}
+    </div>
+  `;
+
+  $("#qScreen").innerHTML = `
+    <div class="reveal">
+      <div class="progress-row">
+        <span class="num">${String(state.idx+1).padStart(2,"0")}</span>
+        <span>/ ${String(total).padStart(2,"0")}</span>
+        <div class="progress-bar"><i style="width:${pct}%"></i></div>
+        <span>${q.type==="text"?"OPEN":"CHOICE"}</span>
+      </div>
+      <div class="qno">— Question ${state.idx+1}</div>
+      <h2 class="qtext">${q.q}</h2>
+      <p class="qhint">${q.hint}</p>
+      ${optsHTML}
+      <div class="nav-row">
+        <div class="left">
+          ${state.idx>0?`<button class="btn ghost" id="prevBtn">← 上一题</button>`:""}
+          <button class="btn" id="nextBtn">${state.idx===total-1?"提交，生成报告":"下一题 →"}</button>
+        </div>
+        ${isText?`<button class="skip" id="skipBtn">跳过这题</button>`:""}
+      </div>
+    </div>
+  `;
+
+  // animate progress
+  requestAnimationFrame(()=>{
+    const fill = $("#qScreen .progress-bar i");
+    if (fill) fill.style.width = (((state.idx+1)/total)*100) + "%";
+  });
+
+  // wiring
+  if (!isText){
+    $$("#qScreen .opt").forEach(el=>{
+      el.addEventListener("click", ()=>{
+        $$("#qScreen .opt").forEach(x=>x.classList.remove("selected"));
+        el.classList.add("selected");
+        state.answers[q.id] = el.dataset.v;
+      });
+    });
+  }
+  $("#nextBtn").addEventListener("click", ()=>{
+    if (isText){
+      state.answers[q.id] = $("#taInput").value.trim();
+    } else if (!state.answers[q.id]){
+      // need a choice
+      const opts = $("#qScreen .options"); opts.animate(
+        [{transform:"translateX(-6px)"},{transform:"translateX(6px)"},{transform:"translateX(0)"}],
+        {duration:280}
+      );
+      return;
+    }
+    if (state.idx === total-1) return submit();
+    state.idx++; renderQuestion();
+  });
+  if ($("#prevBtn")) $("#prevBtn").addEventListener("click", ()=>{
+    state.idx--; renderQuestion();
+  });
+  if ($("#skipBtn")) $("#skipBtn").addEventListener("click", ()=>{
+    state.answers[q.id] = "";
+    if (state.idx === total-1) return submit();
+    state.idx++; renderQuestion();
+  });
+}
+
+// ============ SUBMIT ============
+async function submit(){
+  show("loading");
+  const steps = [
+    "整理你的回答",
+    "记录到飞书表",
+    "调用 MiMo 推理模型",
+    "定位你的 AI 段位",
+    "撰写升级路径",
+    "排版你的诊断书",
+  ];
+  let si = 0;
+  const stepEl = $("#loadStep");
+  stepEl.textContent = steps[0];
+  const t = setInterval(()=>{
+    si = Math.min(si+1, steps.length-1);
+    stepEl.textContent = steps[si];
+  }, 1800);
+
+  // 1) call LLM with auto-fallback
+  let report = null;
+  let lastErr = null;
+  for (const model of ["MiMo-V2-Flash", "mimo-v2.5"]){
+    try {
+      report = await generateReport(model);
+      if (report) break;
+    } catch(e){
+      lastErr = e;
+      console.error("[report]", model, "失败:", e);
+      stepEl.textContent = `${model} 失败，尝试备用模型…`;
+    }
+  }
+
+  // 2) write to Feishu Bitable (with level/score if we have them)
+  const extra = report ? { "段位": `${report.level_tier} · ${report.level_name}`, "得分": Number(report.score)||0 } : {};
+  saveToBackend(extra).catch(e=>console.warn("backend save failed", e));
+
+  clearInterval(t);
+  if (!report){
+    stepEl.textContent = "生成失败：" + (lastErr?.message || "未知错误") + " · 请刷新重试";
+    return;
+  }
+  renderReport(report);
+  show("reportStage");
+}
+
+function labelOf(qid, v){
+  return (OPT_LABEL[qid] && OPT_LABEL[qid][v]) || v || "";
+}
+async function saveToBackend(extra){
+  const fields = {
+    "称呼":           state.info.name || "匿名朋友",
+    "职业":           state.info.role || "",
+    "行业":           state.info.industry || "",
+    "联系方式":       state.info.contact || "",
+    "使用频率":       labelOf("freq",       state.answers.freq),
+    "工具广度":       labelOf("breadth",    state.answers.breadth),
+    "使用深度":       labelOf("depth",      state.answers.depth),
+    "Prompt 方式":    labelOf("prompt",     state.answers.prompt),
+    "概念熟悉度":     labelOf("concept",    state.answers.concept),
+    "自动化阶段":     labelOf("automation", state.answers.automation),
+    "最有挑战的任务": state.answers.hardest    || "",
+    "最大瓶颈":       state.answers.bottleneck || "",
+    "3 个月目标":     state.answers.goal       || "",
+    "提交时间":       Date.now(),
+    "来源":           FS.source,
+    ...(extra || {}),
+  };
+  const r = await fetch(`${FS.proxy}/record`, {
+    method:"POST",
+    headers:{ "Content-Type":"application/json" },
+    body: JSON.stringify({ base: FS.baseToken, table: FS.tableId, fields }),
+  });
+  const j = await r.json();
+  if (j.code !== 0) throw new Error("feishu write: [" + j.code + "] " + (j.msg||j.error||"unknown"));
+  return j.data?.record;
+}
+
+// ============ MIMO ============
+async function generateReport(modelName){
+  const sys = `你是「瑶瑶 AI 实战派」的资深 AI 教练。你的工作是根据用户的自测答案，给他一份犀利、具体、有判断的诊断报告。
+
+要求：
+1. 不说废话，不戴高帽，不堆术语。
+2. 必须有立场——指出他真实所在的段位，敢于直说短板。
+3. 用具体的工具名 / 概念 / 动作给路径（Claude Code、Skills、Agent、RAG、Coze、n8n 等可以提及），而不是空话。
+4. 输出 **严格的 JSON**，不要 markdown、不要任何额外文字。`;
+
+  const usr = `用户基本信息：
+- 称呼：${state.info.name}
+- 职业：${state.info.role}
+- 行业：${state.info.industry}
+
+测评回答：
+${QUESTIONS.map((q,i)=>{
+  const a = state.answers[q.id] || "(未作答)";
+  let aStr = a;
+  if (q.type === "choice"){
+    const o = q.options.find(x=>x.v===a);
+    aStr = o ? `${o.lead}（${o.sub}）` : a;
+  }
+  return `Q${i+1}. ${q.q}\n答：${aStr}`;
+}).join("\n\n")}
+
+请按以下 JSON schema 输出（字段都必填，中文撰写，避免空话）：
+{
+  "level_tier": "L1 / L2 / L3 / L4 / L5 中的一个，按以下定义：L1 围观者，L2 日常用户，L3 进阶玩家，L4 工作流构建者，L5 AI 操盘手",
+  "level_name": "对应段位的中文名（如：进阶玩家）",
+  "score": 0~100 的整数，与 level_tier 匹配,
+  "headline": "一句话，对他当前状态的犀利总结（不超过30字）",
+  "summary": "现状分析，2-3 段，每段 80~120 字，要基于他的具体回答，不能是通用话术",
+  "strengths": ["3 条，他答案里确实展现出来的优势，简短具体"],
+  "gaps": ["3 条，他当前真实的短板，要点破他没意识到的盲区"],
+  "path": [
+    {"phase":"第一阶段（0–2 周）","title":"...","actions":["3-4 条具体动作，到工具/方法名"]},
+    {"phase":"第二阶段（2–6 周）","title":"...","actions":["3-4 条"]},
+    {"phase":"第三阶段（6 周以上）","title":"...","actions":["3-4 条"]}
+  ],
+  "course_pitch": "100-160 字，结合他的瓶颈和目标，说明为什么瑶瑶的线下实战课对他是合适的下一步——具体到能解决他什么问题，不要泛泛而谈"
+}`;
+
+  const r = await fetch(MIMO.endpoint, {
+    method:"POST",
+    headers:{ "Content-Type":"application/json", "api-key": MIMO.apiKey },
+    body: JSON.stringify({
+      model: modelName || MIMO.model,
+      messages:[
+        { role:"system", content: sys },
+        { role:"user",   content: usr },
+      ],
+      temperature: 0.55,
+      max_tokens: 8192,                       // 给推理模型留足空间
+      response_format: { type:"json_object" },
+    }),
+  });
+  if (!r.ok) throw new Error("MiMo " + r.status + ": " + await r.text());
+  const j = await r.json();
+  const msg = j.choices?.[0]?.message || {};
+  const content = msg.content || "";          // 推理模型的 reasoning_content 不是答案，不参与解析
+  if (!content) throw new Error("模型未输出 content（被推理阶段吃光），finish_reason=" + (j.choices?.[0]?.finish_reason||"?"));
+  const m = content.match(/\{[\s\S]*\}/);
+  if (!m) throw new Error("未在 content 中找到 JSON");
+  return JSON.parse(m[0]);
+}
+
+// ============ REPORT RENDER ============
+function renderReport(r){
+  const name = state.info.name;
+  const role = [state.info.role, state.info.industry].filter(x=>x&&x!=="—").join(" · ");
+
+  $("#report").innerHTML = `
+    <div class="reveal">
+      <div class="report-header">
+        <div>
+          <div class="level-stamp">
+            <div class="tier">${r.level_tier} · TIER</div>
+            <div class="name">${r.level_name}</div>
+            <div class="score">综合得分 <b>${r.score}</b> / 100</div>
+          </div>
+        </div>
+        <div class="report-title">
+          <h2>你的 AI 使用<br/><em>诊断书</em></h2>
+          <div class="who">FOR · ${name}${role?" · "+role:""}</div>
+        </div>
+      </div>
+
+      <div class="section">
+        <p class="prose" style="font-size:26px; font-style:italic; color:var(--ink); border-left:3px solid var(--accent); padding-left:22px; max-width:none;">
+          “${r.headline}”
+        </p>
+      </div>
+
+      <div class="section">
+        <div class="section-head">
+          <div class="num">01</div>
+          <h3>现状分析</h3>
+          <div class="rule"></div>
+        </div>
+        <div class="prose">${(r.summary||"").split(/\n+/).map(p=>`<p>${p}</p>`).join("")}</div>
+      </div>
+
+      <div class="section">
+        <div class="section-head">
+          <div class="num">02</div>
+          <h3>你的优势 & 真实短板</h3>
+          <div class="rule"></div>
+        </div>
+        <div class="twocol">
+          <div>
+            <div class="col-title">+ <b>已经做对的事</b></div>
+            <ul class="card-list strengths">
+              ${(r.strengths||[]).map(s=>`<li>${s}</li>`).join("")}
+            </ul>
+          </div>
+          <div>
+            <div class="col-title">! <b>需要警惕的盲区</b></div>
+            <ul class="card-list gaps">
+              ${(r.gaps||[]).map(s=>`<li>${s}</li>`).join("")}
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-head">
+          <div class="num">03</div>
+          <h3>升级路径</h3>
+          <div class="rule"></div>
+        </div>
+        ${(r.path||[]).map((p,i)=>`
+          <div class="phase">
+            <div class="ph-tag">PHASE · ${String(i+1).padStart(2,"0")}<b>${p.phase}</b></div>
+            <div>
+              <h4>${p.title}</h4>
+              <ul>${(p.actions||[]).map(a=>`<li>${a}</li>`).join("")}</ul>
+            </div>
+          </div>
+        `).join("")}
+      </div>
+
+      <div class="course">
+        <div class="course-eyebrow"><span class="dot"></span>RECOMMENDED · 下一步</div>
+        <h3>瑶瑶的<em>AI 实战</em>线下营</h3>
+        <p class="pitch">${r.course_pitch||"和一群同样在被 AI 推着走的人，在线下 3 天，把你的工作真正改成 Agent 协作的样子。"}</p>
+        <div class="feats">
+          <div><span>形 式</span><p>3 天线下集训 + 30 天陪跑</p></div>
+          <div><span>内 容</span><p>Claude Code · Skills · Agent 工作流实战</p></div>
+          <div><span>产 出</span><p>带走 3 个属于你自己的 AI 工作流</p></div>
+        </div>
+        <div class="cta-line">
+          <button class="btn btn-light" onclick="window.open('#','_blank')">了解课程详情 →</button>
+          <div class="qr">扫码<br/>咨询瑶瑶</div>
+          <span class="small-note" style="color:rgba(239,232,220,.55);">名额每期限定 12 人，先到先得</span>
+        </div>
+      </div>
+
+      <div class="footer-note">
+        <div>诊断报告 · ${new Date().toLocaleDateString("zh-CN")} · 由 <b>MiMo</b> 推理生成</div>
+        <div>瑶瑶 · AI 实战派 · <b>持续更新中</b></div>
+      </div>
+    </div>
+  `;
+}
+</script>
+</body>
+</html>
